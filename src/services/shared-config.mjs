@@ -157,12 +157,13 @@ export async function readPluginScopes(node) {
  * Persist plugin-scopes.json and ensure _mgr_scope.js runtime wrapper exists if any scope is restricted
  */
 export async function writePluginScopes(node, scopes) {
-  const { sep, pluginDir, pluginScopesFile } = getNodePaths(node);
+  const { mgrScopeFile, pluginScopesFile } = getNodePaths(node);
   const hasRestricted = Object.values(scopes || {}).some(
     r => r && r.mode && r.mode !== 'all' && Array.isArray(r.agents) && r.agents.length > 0
   );
+  // _mgr_scope.js 放 config 根（不在被掃描的 plugins/ 內），避免變成幽靈 failed plugin。
   if (hasRestricted) {
-    await writeNodeFile(node, `${pluginDir}${sep}_mgr_scope.js`, MGR_SCOPE_HELPER_CODE, false);
+    await writeNodeFile(node, mgrScopeFile, MGR_SCOPE_HELPER_CODE, false);
   }
   await writeNodeFile(node, pluginScopesFile, JSON.stringify(scopes || {}, null, 2) + '\n', false);
 }

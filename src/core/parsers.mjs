@@ -235,6 +235,24 @@ function isAgentAllowed(pluginName, agentName) {
   return true;
 }
 
+// ── V2 per-agent scope wrapper：包一個 { id, setup(ctx) } 的 V2 plugin definition。
+//    非被允許的 agent → setup 回傳空（不註冊任何 hook/transform），該 agent 下不生效。
+export function __mgrWrapV2(pluginName, def) {
+  if (!def || typeof def.setup !== "function") return def; // 只處理 V2；V1 factory 走 __mgrWithAgentScope
+  const origSetup = def.setup;
+  return {
+    ...def,
+    async setup(ctx) {
+      try {
+        const loc = ctx && ctx.location;
+        const initialAgent = (loc && (typeof loc.agent === "string" ? loc.agent : (loc.agentInfo && loc.agentInfo.name))) || "";
+        if (initialAgent && !isAgentAllowed(pluginName, initialAgent)) return {};
+      } catch {}
+      return await origSetup(ctx);
+    },
+  };
+}
+
 export function __mgrWithAgentScope(pluginName, pluginFactory) {
   return async (ctx) => {
     const hooks = (await pluginFactory(ctx)) || {};
@@ -285,8 +303,9 @@ export function __mgrWithAgentScope(pluginName, pluginFactory) {
  */
 export function stripMgrScopeWrapper(code) {
   if (!code) return '';
-  let c = code.replace(/^import\s+\{\s*__mgrWithAgentScope\s*\}\s+from\s+["']\.\/_mgr_scope\.js["'];?\s*\/\/\s*@opencode-mgr-scope\r?\n/m, '');
-  c = c.replace(/export\s+default\s+__mgrWithAgentScope\(\s*["'][^"']+["']\s*,\s*/, 'export default ');
+  // helper 名稱可能是 V1 的 __mgrWithAgentScope 或 V2 的 __mgrWrapV2；import 路徑可能是 ./ 或 ../。
+  let c = code.replace(/^import\s+\{\s*__(?:mgrWithAgentScope|mgrWrapV2)\s*\}\s+from\s+["']\.\.?\/_mgr_scope\.js["'];?\s*\/\/\s*@opencode-mgr-scope\r?\n/m, '');
+  c = c.replace(/export\s+default\s+__(?:mgrWithAgentScope|mgrWrapV2)\(\s*["'][^"']+["']\s*,\s*/, 'export default ');
   c = c.replace(/\)\s*;?\s*\/\/\s*@opencode-mgr-scope-end\s*$/, ';\n');
   return c;
 }
@@ -302,8 +321,12 @@ export function applyMgrScopeWrapper(cleanCode, filename, scope) {
   if (!/export\s+default\s+/.test(clean)) {
     return clean;
   }
-  const header = `import { __mgrWithAgentScope } from "./_mgr_scope.js"; // @opencode-mgr-scope\n`;
-  let body = clean.replace(/export\s+default\s+/, `export default __mgrWithAgentScope(${JSON.stringify(filename)}, `);
+  // V2 plugin（{ id, setup }）走 __mgrWrapV2；V1 factory 走 __mgrWithAgentScope。
+  const isV2 = /export\s+default\s*\{[\s\S]*?\basync\s+setup\b/.test(clean) || /Plugin\.define\s*\(/.test(clean);
+  const helper = isV2 ? "__mgrWrapV2" : "__mgrWithAgentScope";
+  // _mgr_scope.js 現放在 config 根（不在被掃描的 plugins/ 內），插件檔用 ../ 引入。
+  const header = `import { ${helper} } from "../_mgr_scope.js"; // @opencode-mgr-scope\n`;
+  let body = clean.replace(/export\s+default\s+/, `export default ${helper}(${JSON.stringify(filename)}, `);
   body = body.replace(/;\s*$/, '') + `\n); // @opencode-mgr-scope-end\n`;
   return header + body;
 }

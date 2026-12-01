@@ -100,11 +100,15 @@ export function getNodePaths(node) {
     promptSsh: `${configDir}${sep}SSH_WORKFLOW.md`,
     agentDir: `${configDir}${sep}agent`,
     agentDirAlt: `${configDir}${sep}agents`,
-    pluginDir: `${configDir}${sep}plugin`,
-    pluginDirAlt: `${configDir}${sep}plugins`,
+    // v2.4.3 慣用目錄是 plugins/（複數）。pluginDir 指向它；單數舊名保留為 legacy。
+    pluginDir: `${configDir}${sep}plugins`,
+    pluginDirLegacy: `${configDir}${sep}plugin`,
+    pluginDirAlt: `${configDir}${sep}plugin`,
+    // _mgr_scope.js（per-agent scope helper）不是 plugin，放被掃描目錄會變幽靈 failed entry，移到 config 根。
+    mgrScopeFile: `${configDir}${sep}_mgr_scope.js`,
     skillDir: `${configDir}${sep}skills`,
     pluginScopesFile: `${configDir}${sep}plugin-scopes.json`,
-    trimTools: `${configDir}${sep}plugin${sep}trim-tools.js`
+    trimTools: `${configDir}${sep}plugins${sep}trim-tools.js`
   };
 }
 

@@ -4,6 +4,17 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.0] - 2026-12-01
+
+### ✨ V2 Directory-Plugin Support (builds on v1.8.4 file-level disable)
+- **Directory-based (V2) plugins are now first-class**: the plugin listing recognizes `plugins/<name>/index.js` (or `server.js`) layout in addition to single-file plugins, for local and both SSH transports. `canonicalPluginName()` maps a directory entry back to its directory name so dir plugins share the same enable/disable/resolve machinery as files.
+- **File-level disable works for directories too**: disabling a directory plugin renames it to `<name>.disabled` (opencode's auto-scan only loads `*.js`/`*.mjs`, so a `.disabled` directory is skipped); enabling renames it back. This supersedes the earlier `_disabled/` subfolder idea — the existing `.disabled` suffix mechanism now covers both shapes uniformly.
+- **Per-agent scope wrapper supports the V2 `{ id, setup(ctx) }` shape**: added `__mgrWrapV2` alongside the legacy V1 factory wrapper `__mgrWithAgentScope`; `applyMgrScopeWrapper()` auto-detects which to apply, and `stripMgrScopeWrapper()` strips either form.
+- **Scope helper no longer pollutes the plugin scan**: `_mgr_scope.js` moved out of the scanned `plugins/` directory to the config root (`mgrScopeFile`), eliminating a phantom `failed` plugin entry; scoped imports use `../_mgr_scope.js`.
+- **Path fixes**: `getNodePaths()` defaults `pluginDir` to `plugins/` (plural) with `pluginDirLegacy` for the singular name; `savePlugin`/`clone-service` relRefs use `./plugins/`.
+
+---
+
 ## [v1.14.1] - 2026-11-24
 
 ### 🛠️ 版本偵測加持久快取

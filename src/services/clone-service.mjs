@@ -498,7 +498,7 @@ export async function applyEnvironmentBundle(targetNodeId, bundle, options = {})
     await updateNodeJsonc(targetNode, (parsed) => {
       if (!Array.isArray(parsed.plugin)) parsed.plugin = [];
       for (const fn of pluginsToEnable) {
-        const relRef = `./plugin/${fn}`;
+        const relRef = `./plugins/${fn}`;
         const has = parsed.plugin.some(p => String(p).split('/').pop().split('\\').pop() === fn);
         if (!has) parsed.plugin.push(relRef);
       }

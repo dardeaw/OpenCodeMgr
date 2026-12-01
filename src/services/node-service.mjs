@@ -194,6 +194,15 @@ export async function getNodeConfigSnapshot(nodeId = 'local') {
       if (!fs.existsSync(dir)) continue;
       for (const f of fs.readdirSync(dir)) {
         if (f === '_mgr_scope.js' || f.includes('.bak')) continue;
+        // V2 目錄型 plugin：<name>/index.js（或 <name>.disabled/ 表示已停用）
+        const absDir = path.join(dir, f);
+        let isDir = false;
+        try { isDir = fs.statSync(absDir).isDirectory(); } catch {}
+        if (isDir) {
+          const entry = ['index.js', 'server.js'].map(n => path.join(absDir, n)).find(p => fs.existsSync(p));
+          if (entry) { notePluginFile(stripDisabledSuffix(f), entry, isDisabledFile(f)); }
+          continue;
+        }
         if (!(f.endsWith('.js') || f.endsWith('.mjs') || f.endsWith('.disabled'))) continue;
         notePluginFile(stripDisabledSuffix(f), path.join(dir, f), isDisabledFile(f));
       }
@@ -212,6 +221,15 @@ export async function getNodeConfigSnapshot(nodeId = 'local') {
       const full = fp.includes(':') || fp.startsWith('\\\\') ? fp : `${dir}${paths.sep}${fn}`;
       notePluginFile(stripDisabledSuffix(fn), full, isDisabledFile(fn));
     }
+    // V2 目錄型 plugin（Windows remote）：列子目錄，含 index.js/server.js 才算
+    for (const d of pluginDirs) {
+      const subLs = await runNodeCmd(node, `for %x in ("${d}\\*") do @if exist "%%x\\index.js" echo %%x`);
+      for (const fp of subLs.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
+        const fn = fp.split('\\').pop().split('/').pop();
+        if (fn === '_mgr_scope.js' || fn.includes('.bak')) continue;
+        notePluginFile(stripDisabledSuffix(fn), path.join(fp, fs.existsSync(path.join(fp,'index.js')) ? 'index.js' : 'server.js'), isDisabledFile(fn));
+      }
+    }
   } else {
     const lsCmds = pluginDirs.map(d => `ls -1 "${d}"/*.js "${d}"/*.mjs "${d}"/*.disabled 2>/dev/null || true`).join('; ');
     const lsP = await runNodeCmd(node, lsCmds);
@@ -219,6 +237,14 @@ export async function getNodeConfigSnapshot(nodeId = 'local') {
       const fn = fp.split('/').pop();
       if (fn === '_mgr_scope.js' || fn.includes('.bak')) continue;
       notePluginFile(stripDisabledSuffix(fn), fp, isDisabledFile(fn));
+    }
+    // V2 目錄型 plugin（unix remote）：列各 pluginDir 下含 index.js/server.js 的子目錄
+    for (const d of pluginDirs) {
+      const subLs = await runNodeCmd(node, `for x in "${d}"/*/; do if [ -e "$x/index.js" ] || [ -e "$x/server.js" ]; then basename "$x"; fi; done 2>/dev/null || true`);
+      for (const dn of subLs.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
+        if (dn === '_mgr_scope.js' || dn.includes('.bak')) continue;
+        notePluginFile(stripDisabledSuffix(dn), `${d}/${dn}/index.js`, isDisabledFile(dn));
+      }
     }
   }
 

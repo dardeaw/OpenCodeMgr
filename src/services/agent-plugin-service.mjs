@@ -177,12 +177,18 @@ export const DISABLED_SUFFIX = '.disabled';
 
 function canonicalPluginName(filename) {
   let fn = String(filename || '').split('/').pop().split('\\').pop().trim();
+  if (fn === 'index.js' || fn === 'server.js') {
+    // V2 目錄型 plugin：取其所在目錄名作為識別名
+    const parts = String(filename).replace(/[\\/]+$/, '').split(/[\\/]/);
+    fn = parts[parts.length - 2] || fn;
+  }
   if (fn.endsWith(DISABLED_SUFFIX)) fn = fn.slice(0, -DISABLED_SUFFIX.length);
   return fn;
 }
 
 function pluginListRef(filename) {
-  return `./plugin/${filename}`;
+  // 一律指向慣用目錄 plugins/（複數）。單檔帶副檔名，V2 目錄型則為目錄名。
+  return `./plugins/${filename}`;
 }
 
 function syncPluginListRef(parsed, filename, enabled) {
@@ -256,12 +262,23 @@ async function setPluginEnabled(node, canonical, enabled) {
 export async function savePlugin(nodeId = 'local', data = {}) {
   let filename = canonicalPluginName(data.filename);
   if (!filename) throw new Error('Missing plugin filename');
-  if (!filename.endsWith('.js') && !filename.endsWith('.mjs')) filename += '.js';
 
   const node = getNode(nodeId);
   const { sep, pluginDir } = getNodePaths(node);
 
   await ensureNodeDir(node, pluginDir);
+
+  // V2 目錄型 plugin：識別名若對應一個含 index.js/server.js 的目錄，視為目錄 plugin（不加副檔名）。
+  let dirEntryFile = null;
+  for (const d of [pluginDir, getNodePaths(node).pluginDirAlt]) {
+    for (const n of ['index.js', 'server.js']) {
+      const pp = `${d}${sep}${filename}${sep}${n}`;
+      if (await nodeFileExists(node, pp)) { dirEntryFile = pp; break; }
+    }
+    if (dirEntryFile) break;
+  }
+  const isDirPlugin = !!dirEntryFile;
+  if (!isDirPlugin && !filename.endsWith('.js') && !filename.endsWith('.mjs')) filename += '.js';
 
   const scopes = await readPluginScopes(node);
   const scopeRule = data.scope || { mode: 'all', agents: [] };
@@ -276,14 +293,23 @@ export async function savePlugin(nodeId = 'local', data = {}) {
   const r = await resolvePluginFiles(node, filename);
   // Target path follows the enabled flag: disabled content lives in the
   // `.disabled` file so a save can never silently re-activate a plugin.
-  const targetPath = enabled ? r.activePath : r.disabledPath;
+  // For V2 directory plugins, write into the entry file (index.js/server.js).
+  let targetPath;
+  if (isDirPlugin) {
+    const activeDir = `${r.dir}${sep}${filename}`;
+    const disabledDir = `${r.dir}${sep}${filename}${DISABLED_SUFFIX}`;
+    const entryName = dirEntryFile.split(/[\\/]/).pop();
+    targetPath = enabled ? `${activeDir}${sep}${entryName}` : `${disabledDir}${sep}${entryName}`;
+  } else {
+    targetPath = enabled ? r.activePath : r.disabledPath;
+  }
   if (data.content !== undefined) {
     const finalCode = applyMgrScopeWrapper(data.content, filename, scopes[filename]);
     await writeNodeFile(node, targetPath, finalCode);
   } else {
     const existingCode = (r.activeExists && enabled)
-      ? await readNodeFile(node, r.activePath)
-      : (r.disabledExists ? await readNodeFile(node, r.disabledPath) : '');
+      ? await readNodeFile(node, isDirPlugin ? `${r.dir}${sep}${filename}${sep}${dirEntryFile.split(/[\\/]/).pop()}` : r.activePath)
+      : (r.disabledExists ? await readNodeFile(node, isDirPlugin ? `${r.dir}${sep}${filename}${DISABLED_SUFFIX}${sep}${dirEntryFile.split(/[\\/]/).pop()}` : r.disabledPath) : '');
     if (existingCode) {
       const finalCode = applyMgrScopeWrapper(existingCode, filename, scopes[filename]);
       await writeNodeFile(node, targetPath, finalCode);
