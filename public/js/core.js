@@ -25,8 +25,12 @@ const FUZZY_MODEL_INPUT_IDS = [
   'global-primary-model',
   'global-small-model',
   'global-title-model',
-  'agent-model',
-  'compaction-model'
+  'agent-model-single',
+  'agent-model-primary',
+  'agent-model-subagent',
+  'compaction-model',
+  'global-explore-model',
+  'global-general-model'
 ];
 
 // ============================================================================
