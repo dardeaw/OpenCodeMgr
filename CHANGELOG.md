@@ -4,6 +4,19 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.1] - 2026-12-09
+
+### 🛠️ Per-Agent Dual Model (mode=all) + UI Fix
+
+- **Dual model fields for mode=all**: when agent mode is `all`, the editor now shows two separate model inputs — "Primary Chat Model" (`agents.<id>.modelPrimary`) and "Subagent Model" (`agents.<id>.modelSubagent`) — instead of a single generic model field. Mode `subagent`/`primary` keeps the single model input.
+- **Global explore/general model assignment**: added `exploreModel` / `generalModel` fields to the global model assignment tab, writing to `agents.explore.model` and `agents.general.model` in `opencode.jsonc`.
+- **Fuzzy search dropdown**: all three model inputs (single, primary, subagent) now have fuzzy-search combobox support via `FUZZY_MODEL_INPUT_IDS`.
+- **UI fix**: added `onchange="updateModelFieldsVisibility()"` to the mode selector so switching between all/subagent/primary immediately updates which model fields are shown.
+- **Backend**: `saveAgent` for built-in agents now handles `modelPrimary`/`modelSubagent` dual fields; `setCoreAgentField` deletes the key when value is empty string; inline agent snapshot includes both fields.
+- **i18n**: added `exploreModelLbl`, `generalModelLbl`, `builtinAgentModelHint`, `agentModelDualHint`, `agentModelSingle`, `agentModelPrimary`, `agentModelSubagent` in zh-TW/zh-CN/en-US/ja-JP.
+
+---
+
 ## [v1.15.0] - 2026-12-01
 
 ### ✨ V2 Directory-Plugin Support (builds on v1.8.4 file-level disable)
