@@ -43,7 +43,15 @@ async function reloadAll() {
     const titleEnabled = titleAgt.disabled !== true;
     document.getElementById('title-enabled').checked = titleEnabled;
 
+    // Explore / General subagent model fields.
+    const exploreAgt = (nativeAgents && nativeAgents.explore) || agentCfg.explore || {};
+    const generalAgt = (nativeAgents && nativeAgents.general) || agentCfg.general || {};
+    document.getElementById('global-explore-model').value = exploreAgt.model || '';
+    document.getElementById('global-general-model').value = generalAgt.model || '';
+
     applyCoreAgentFieldStates();
+    updateFuzzyTriggerDisplay('global-explore-model');
+    updateFuzzyTriggerDisplay('global-general-model');
 
     // Render Models/Providers, Agents, Skills, MCP & Plugins
     renderProviders();

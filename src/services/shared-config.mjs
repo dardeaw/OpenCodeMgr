@@ -91,7 +91,10 @@ export function ensureNativeAgent(parsed, role) {
 export function setCoreAgentField(parsed, isV2, role, kind, value) {
   if (isV2) {
     const agent = ensureNativeAgent(parsed, role);
-    if (kind === 'model') agent.model = value;
+    if (kind === 'model') {
+      if (value === undefined || value === '') delete agent.model;
+      else agent.model = value;
+    }
     else if (kind === 'system') {
       if (value === undefined || value === '') delete agent.system;
       else agent.system = value;

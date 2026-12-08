@@ -875,7 +875,10 @@ async function saveGlobalModelAssignment() {
     compactionPrompt: document.getElementById('compaction-prompt').value,
     // Enable switches → written as `disabled` by setCoreAgentField.
     titleEnabled: document.getElementById('title-enabled').checked,
-    compactionEnabled: document.getElementById('compaction-enabled').checked
+    compactionEnabled: document.getElementById('compaction-enabled').checked,
+    // Subagent model overrides (empty string = remove override / inherit parent).
+    exploreModel: document.getElementById('global-explore-model').value.trim(),
+    generalModel: document.getElementById('global-general-model').value.trim()
   };
   // small_model only exists pre-v2 (v2 folds it into the title agent).
   if (!isV2) payload.smallModel = document.getElementById('global-small-model').value.trim();

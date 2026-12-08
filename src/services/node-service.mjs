@@ -140,6 +140,8 @@ export async function getNodeConfigSnapshot(nodeId = 'local') {
       inline: true,
       mode: String(specObj.mode || 'all'),
       model: String(specObj.model || ''),
+      modelPrimary: String(specObj.modelPrimary || ''),
+      modelSubagent: String(specObj.modelSubagent || ''),
       enabled: disabledFlag === undefined ? true : !disabledFlag,
       description,
       prompt,

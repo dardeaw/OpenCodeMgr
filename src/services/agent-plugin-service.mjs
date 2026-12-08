@@ -23,7 +23,8 @@ import {
   updateNodeJsonc,
   readNodeJsonc,
   readPluginScopes,
-  writePluginScopes
+  writePluginScopes,
+  ensureAgentsContainer
 } from './shared-config.mjs';
 
 // ============================================================================
@@ -45,10 +46,48 @@ export async function saveSystemPrompt(nodeId = 'local', type = 'local', content
 // 2. Agents & Core Agent Settings
 // ============================================================================
 
+// Built-in agents that should appear in the agent list (role management tab).
+const BUILTIN_AGENT_IDS = ['build', 'plan', 'explore', 'general'];
+
 export async function saveAgent(nodeId = 'local', data = {}) {
   if (!data.id) throw new Error('Missing agent id');
   const node = getNode(nodeId);
   const { sep, agentDir, pluginDir } = getNodePaths(node);
+
+  // Built-in agents (build/plan/explore/general) are stored in opencode.jsonc
+  // under `agents.<id>`, not as markdown files.
+  if (BUILTIN_AGENT_IDS.includes(data.id)) {
+    await updateNodeJsonc(node, (parsed) => {
+      const agents = ensureAgentsContainer(parsed);
+      const entry = agents[data.id] && typeof agents[data.id] === 'object' ? agents[data.id] : {};
+      
+      // Handle dual model fields for mode=all
+      if (data.modelPrimary !== undefined || data.modelSubagent !== undefined) {
+        if (data.modelPrimary !== undefined) {
+          if (data.modelPrimary === '') delete entry.modelPrimary;
+          else entry.modelPrimary = data.modelPrimary;
+        }
+        if (data.modelSubagent !== undefined) {
+          if (data.modelSubagent === '') delete entry.modelSubagent;
+          else entry.modelSubagent = data.modelSubagent;
+        }
+        // Clear single model when using dual fields
+        delete entry.model;
+      } else if (data.model !== undefined) {
+        // Single model for subagent or primary mode
+        if (data.model === '') delete entry.model;
+        else entry.model = data.model;
+      }
+      
+      if (data.description !== undefined) {
+        if (data.description === '') delete entry.description;
+        else entry.description = data.description;
+      }
+      agents[data.id] = entry;
+    });
+    return { ok: true, id: data.id, builtin: true };
+  }
+
   const target = `${agentDir}${sep}${data.id}.md`;
   const content = serializeAgentMarkdown(data);
   await writeNodeFile(node, target, content);

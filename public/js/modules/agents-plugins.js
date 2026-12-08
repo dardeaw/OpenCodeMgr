@@ -5,6 +5,25 @@
 // 1. Custom Agents & Dedicated Tool Permission Matrix
 // ============================================================================
 
+function updateModelFieldsVisibility() {
+  const mode = document.getElementById('agent-mode').value;
+  const singleBlock = document.getElementById('agent-model-single-block');
+  const primaryBlock = document.getElementById('agent-model-primary-block');
+  const subagentBlock = document.getElementById('agent-model-subagent-block');
+  
+  if (mode === 'all') {
+    // Mode all: hide single, show dual fields
+    if (singleBlock) singleBlock.style.display = 'none';
+    if (primaryBlock) primaryBlock.style.display = '';
+    if (subagentBlock) subagentBlock.style.display = '';
+  } else {
+    // Mode subagent or primary: show single, hide dual fields
+    if (singleBlock) singleBlock.style.display = '';
+    if (primaryBlock) primaryBlock.style.display = 'none';
+    if (subagentBlock) subagentBlock.style.display = 'none';
+  }
+}
+
 function renderAgents() {
   const list = document.getElementById('agent-list');
   if (!list) return;
@@ -37,11 +56,28 @@ function selectAgent(id) {
   document.getElementById('agent-id').value = a.id;
   document.getElementById('agent-id').disabled = true;
   document.getElementById('agent-mode').value = a.mode || 'all';
-  document.getElementById('agent-model').value = a.model || '';
-  updateFuzzyTriggerDisplay('agent-model');
   document.getElementById('agent-desc').value = a.description || '';
   document.getElementById('agent-prompt').value = a.prompt || '';
   document.getElementById('btn-delete-agent').style.display = 'inline-flex';
+
+  // Update model fields visibility based on mode
+  updateModelFieldsVisibility();
+
+  // Populate model fields
+  const modelSingle = document.getElementById('agent-model-single');
+  const modelPrimary = document.getElementById('agent-model-primary');
+  const modelSubagent = document.getElementById('agent-model-subagent');
+  
+  if (modelSingle) {
+    modelSingle.value = a.model || '';
+    updateFuzzyTriggerDisplay('agent-model-single');
+  }
+  if (modelPrimary && modelSubagent) {
+    modelPrimary.value = a.modelPrimary || '';
+    modelSubagent.value = a.modelSubagent || '';
+    updateFuzzyTriggerDisplay('agent-model-primary');
+    updateFuzzyTriggerDisplay('agent-model-subagent');
+  }
 
   const p = a.permissions || {};
   document.getElementById('agent-perm-edit').value = p.edit || 'inherit';
@@ -62,11 +98,20 @@ function createNewAgent() {
   document.getElementById('agent-id').value = '';
   document.getElementById('agent-id').disabled = false;
   document.getElementById('agent-mode').value = 'all';
-  document.getElementById('agent-model').value = '';
-  updateFuzzyTriggerDisplay('agent-model');
   document.getElementById('agent-desc').value = '';
   document.getElementById('agent-prompt').value = '';
   document.getElementById('btn-delete-agent').style.display = 'none';
+
+  // Update model fields visibility and clear all model fields
+  updateModelFieldsVisibility();
+  
+  const modelSingle = document.getElementById('agent-model-single');
+  const modelPrimary = document.getElementById('agent-model-primary');
+  const modelSubagent = document.getElementById('agent-model-subagent');
+  
+  if (modelSingle) { modelSingle.value = ''; updateFuzzyTriggerDisplay('agent-model-single'); }
+  if (modelPrimary) { modelPrimary.value = ''; updateFuzzyTriggerDisplay('agent-model-primary'); }
+  if (modelSubagent) { modelSubagent.value = ''; updateFuzzyTriggerDisplay('agent-model-subagent'); }
 
   document.getElementById('agent-perm-edit').value = 'inherit';
   document.getElementById('agent-perm-bash').value = 'inherit';
@@ -124,17 +169,32 @@ async function saveCurrentAgent() {
     pluginStates[cb.dataset.plugin] = cb.checked;
   });
 
-  await apiPost('/api/save-agent', {
+  // Send appropriate model fields based on mode
+  const mode = document.getElementById('agent-mode').value;
+  const payload = {
     node: currentNode,
     id,
-    mode: document.getElementById('agent-mode').value,
-    model: document.getElementById('agent-model').value.trim(),
+    mode,
     description: document.getElementById('agent-desc').value.replace(/\r?\n+/g, ' ').trim(),
     prompt: document.getElementById('agent-prompt').value,
     permissions: perms,
     customRules,
     pluginStates
-  });
+  };
+  
+  if (mode === 'all') {
+    // Mode all: send dual model fields
+    payload.modelPrimary = document.getElementById('agent-model-primary').value.trim();
+    payload.modelSubagent = document.getElementById('agent-model-subagent').value.trim();
+    payload.model = ''; // Clear single model
+  } else {
+    // Mode subagent or primary: send single model field
+    payload.model = document.getElementById('agent-model-single').value.trim();
+    payload.modelPrimary = '';
+    payload.modelSubagent = '';
+  }
+
+  await apiPost('/api/save-agent', payload);
   showToast(t('agentSaved'));
   currentAgentId = id;
   await reloadAll();

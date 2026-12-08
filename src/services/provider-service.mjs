@@ -31,6 +31,9 @@ export async function saveGlobalModels(nodeId = 'local', data = {}) {
     if (data.compactionPrompt !== undefined) setCoreAgentField(parsed, isV2, 'compaction', 'system', data.compactionPrompt);
     if (data.titleEnabled !== undefined) setCoreAgentField(parsed, isV2, 'title', 'enabled', data.titleEnabled);
     if (data.compactionEnabled !== undefined) setCoreAgentField(parsed, isV2, 'compaction', 'enabled', data.compactionEnabled);
+    // Subagent model overrides (explore / general). Empty string removes the override.
+    if (data.exploreModel !== undefined) setCoreAgentField(parsed, isV2, 'explore', 'model', data.exploreModel || undefined);
+    if (data.generalModel !== undefined) setCoreAgentField(parsed, isV2, 'general', 'model', data.generalModel || undefined);
   });
   return { ok: true, isV2 };
 }

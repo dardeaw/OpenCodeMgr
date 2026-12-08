@@ -170,6 +170,22 @@
           </div>
           <input type="text" id="global-title-model" list="available-models-datalist" placeholder="openai/gpt-5.6-luna">
         </div>
+
+        <!-- Explore subagent (model only) -->
+        <div class="gsm-block gsm-agent">
+          <div class="gsm-agent-head">
+            <label data-i18n="exploreModelLbl" data-help-key="exploreModel">Explore 子代理模型 (agents.explore.model)</label>
+          </div>
+          <input type="text" id="global-explore-model" list="available-models-datalist" placeholder="留空 = 繼承主模型">
+        </div>
+
+        <!-- General subagent (model only) -->
+        <div class="gsm-block gsm-agent">
+          <div class="gsm-agent-head">
+            <label data-i18n="generalModelLbl" data-help-key="generalModel">General 子代理模型 (agents.general.model)</label>
+          </div>
+          <input type="text" id="global-general-model" list="available-models-datalist" placeholder="留空 = 繼承主模型">
+        </div>
       </div>
     </div>
 
@@ -429,15 +445,23 @@
           </div>
           <div class="col">
             <label data-i18n="agentMode" data-help-key="agentMode">執行模式 (Mode)</label>
-            <select id="agent-mode">
+            <select id="agent-mode" onchange="updateModelFieldsVisibility()">
               <option value="all" data-i18n="modeAll">主對話與子代理通用 (all)</option>
               <option value="subagent" data-i18n="modeSubagent">僅作為子代理 (subagent)</option>
               <option value="primary" data-i18n="modePrimary">僅作為主對話 (primary)</option>
             </select>
           </div>
-          <div class="col">
-            <label data-i18n="agentModel" data-help-key="agentModel">指定模型 (Model Override)</label>
-            <input type="text" id="agent-model" placeholder="opencode/deepseek-v4-flash-free">
+          <div class="col" id="agent-model-single-block">
+            <label data-i18n="agentModelSingle" data-help-key="agentModelSingle">指定模型 (Model)</label>
+            <input type="text" id="agent-model-single" list="available-models-datalist" placeholder="留空 = 繼承全域模型">
+          </div>
+          <div class="col" id="agent-model-primary-block" style="display:none;">
+            <label data-i18n="agentModelPrimary" data-help-key="agentModelPrimary">主對話模型 (primary 場景)</label>
+            <input type="text" id="agent-model-primary" list="available-models-datalist" placeholder="留空 = 使用通用模型">
+          </div>
+          <div class="col" id="agent-model-subagent-block" style="display:none;">
+            <label data-i18n="agentModelSubagent" data-help-key="agentModelSubagent">子代理模型 (subagent 場景)</label>
+            <input type="text" id="agent-model-subagent" list="available-models-datalist" placeholder="留空 = 使用通用模型">
           </div>
         </div>
 
