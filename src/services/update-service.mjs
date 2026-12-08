@@ -21,10 +21,11 @@ export function getLocalVersion() {
   }
 }
 
-// Parse "1.9.0" -> [1,9,0]. Non-numeric -> null.
+// Parse "1.9.0" or "mbufo-v1.9.0" -> [1,9,0]. Non-numeric -> null.
 function parseSemver(v) {
   if (!v) return null;
-  const core = String(v).replace(/^v/i, '').split('-')[0];
+  // Strip optional tag prefix (e.g. "mbufo-v") and leading "v"
+  const core = String(v).replace(/^(?:mbufo-)?v?/i, '').split('-')[0];
   const parts = core.split('.').map(n => parseInt(n, 10));
   if (parts.some(isNaN)) return null;
   while (parts.length < 3) parts.push(0);
