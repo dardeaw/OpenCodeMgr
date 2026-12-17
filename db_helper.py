@@ -388,6 +388,92 @@ def get_auth_path():
 def get_catalog_path():
     return os.path.expanduser('~/.cache/opencode/models.json')
 
+# --- Models.dev catalog freshness -------------------------------------------------
+# The catalog used to be read verbatim from ~/.cache/opencode/models.json, a file
+# OpenCode only rewrites when its own models.dev fetch succeeds. When that fetch
+# times out (its internal 10s timeout), the file freezes indefinitely and newly
+# released models (e.g. meta/muse-ember-1.1, added 2026-12-08) never appear in
+# the Manager. Root fix: the Manager refreshes the catalog itself when it is
+# missing/stale, validates the payload, then atomically replaces the cache, and
+# falls back to the stale cache on any failure. Both catalog entry points
+# (get_providers_meta / get_catalog_models) go through ensure_catalog_fresh().
+# Overrides: OPENCODEMGR_CATALOG_TTL_SEC=<seconds>, OPENCODEMGR_CATALOG_FORCE_REFRESH=1
+CATALOG_URL = 'https://models.dev/api.json'
+CATALOG_DEFAULT_TTL_SEC = 24 * 60 * 60
+CATALOG_FETCH_TIMEOUT_SEC = 20
+CATALOG_FETCH_DEADLINE_SEC = 30
+
+def _catalog_ttl_sec():
+    raw = os.environ.get('OPENCODEMGR_CATALOG_TTL_SEC', '')
+    try:
+        ttl = int(raw)
+        if ttl >= 0:
+            return ttl
+    except (TypeError, ValueError):
+        pass
+    return CATALOG_DEFAULT_TTL_SEC
+
+def _catalog_is_fresh(cat_path):
+    if os.environ.get('OPENCODEMGR_CATALOG_FORCE_REFRESH', '').lower() in ('1', 'true', 'yes'):
+        return False
+    try:
+        return (time.time() - os.path.getmtime(cat_path)) < _catalog_ttl_sec()
+    except OSError:
+        return False
+
+def _fetch_catalog_bytes():
+    req = urllib.request.Request(CATALOG_URL, headers={'User-Agent': 'OpenCodeMgr/catalog-refresh', 'Accept': 'application/json'})
+    deadline = time.time() + CATALOG_FETCH_DEADLINE_SEC
+    chunks = []
+    with urllib.request.urlopen(req, timeout=CATALOG_FETCH_TIMEOUT_SEC) as resp:
+        while True:
+            if time.time() > deadline:
+                raise TimeoutError('models.dev catalog fetch exceeded deadline')
+            chunk = resp.read(64 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    return b''.join(chunks)
+
+def _validate_catalog_bytes(raw):
+    parsed = json.loads(raw.decode('utf-8'))
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError('catalog payload is not a provider map')
+    if not any(isinstance(v, dict) and isinstance(v.get('models'), dict) and v.get('models') for v in parsed.values()):
+        raise ValueError('catalog payload has no provider models')
+    return parsed
+
+def ensure_catalog_fresh():
+    """Refresh ~/.cache/opencode/models.json when missing/stale; best-effort.
+
+    Returns (cat_path, refreshed_now). On any fetch/validation failure the
+    existing (stale) cache is left untouched."""
+    cat_path = get_catalog_path()
+    if _catalog_is_fresh(cat_path):
+        return cat_path, False
+    for attempt in range(2):
+        tmp_path = None
+        try:
+            raw = _fetch_catalog_bytes()
+            _validate_catalog_bytes(raw)
+            parent = os.path.dirname(cat_path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            tmp_path = '{}.tmp{}'.format(cat_path, os.getpid())
+            with open(tmp_path, 'wb') as f:
+                f.write(raw)
+            os.replace(tmp_path, cat_path)
+            return cat_path, True
+        except Exception:
+            if tmp_path:
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            if attempt == 0:
+                time.sleep(1)
+    return cat_path, False
+
 def get_desktop_global_dat_path():
     candidates = [
         os.path.expanduser('~/AppData/Roaming/ai.opencode.desktop/opencode.global.dat'),
@@ -472,13 +558,15 @@ def get_live_zen_model_ids():
     try:
         import urllib.request
         req = urllib.request.Request('https://opencode.ai/zen/v1/models', headers={'User-Agent': 'OpenCode-Manager/1.4'})
-        raw = urllib.request.urlopen(req, timeout=3).read().decode('utf-8')
+        raw = urllib.request.urlopen(req, timeout=10).read().decode('utf-8')
         parsed = json.loads(raw)
         ids = [m.get('id') for m in (parsed.get('data') or []) if isinstance(m, dict) and m.get('id') and m.get('id') != 'test']
         if ids:
             os.makedirs(os.path.dirname(cache_file), exist_ok=True)
-            with open(cache_file, 'w', encoding='utf-8') as f:
+            tmp_cache = '{}.tmp{}'.format(cache_file, os.getpid())
+            with open(tmp_cache, 'w', encoding='utf-8') as f:
                 json.dump(ids, f)
+            os.replace(tmp_cache, cache_file)
             return set(ids)
     except:
         pass
@@ -495,7 +583,7 @@ def get_providers_meta():
             pass
 
     zen_live_set = get_live_zen_model_ids()
-    cat_path = get_catalog_path()
+    cat_path, _catalog_refreshed = ensure_catalog_fresh()
     catalog_summary = {}
     if os.path.exists(cat_path):
         try:
@@ -546,11 +634,13 @@ def get_providers_meta():
         "auth_path": auth_path,
         "catalog": catalog_summary,
         "catalog_path": cat_path,
+        "catalog_refreshed": _catalog_refreshed,
+        "catalog_mtime": int(os.path.getmtime(cat_path)) if os.path.exists(cat_path) else None,
         "model_visibility": get_desktop_model_visibility()
     }
 
 def get_catalog_models(provider_id):
-    cat_path = get_catalog_path()
+    cat_path, _catalog_refreshed = ensure_catalog_fresh()
     if not os.path.exists(cat_path):
         return {"models": {}}
     try:

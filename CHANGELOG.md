@@ -4,6 +4,17 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.4] - 2026-12-17
+
+### 🛠️ Catalog Freshness Root Fix (Models.dev Auto-Refresh + Remote db_helper Sync)
+
+- **Catalog auto-refresh (`db_helper.py`)**: the catalog is no longer read verbatim from `~/.cache/opencode/models.json` — a file OpenCode only rewrites when its own models.dev fetch succeeds (its internal 10s timeout left the file frozen at 2026-12-06, so `meta/muse-ember-1.1`, released 2026-12-08, never appeared). New `ensure_catalog_fresh()` runs on both catalog entry points (`get_providers_meta` / `get_catalog_models`): when the cache is missing or older than 24h (TTL overridable via `OPENCODEMGR_CATALOG_TTL_SEC`; force via `OPENCODEMGR_CATALOG_FORCE_REFRESH=1`) it fetches `https://models.dev/api.json` (20s socket timeout, 30s total deadline, 2 attempts), validates the payload (provider map with models), writes it via a pid-tagged temp file + atomic `os.replace`, and falls back to the untouched stale cache on any failure. `providers-meta` now also reports `catalog_refreshed` / `catalog_mtime`.
+- **Remote db_helper sync (`node-transport.mjs`)**: remote nodes execute their own `<configDir>/db_helper.py`, which had drifted months behind the Manager's copy (e.g. `.55`), so helper fixes never reached them. `runDbHelperOnNode` now uploads the Manager's `db_helper.py` to each remote node once per Manager process (first use, deduplicated in-flight); upload failure warns once and falls back to the existing remote copy.
+- **Remote db_helper timeout**: remote helper calls now allow 120s (previously capped by the generic 25s `runNodeCmd` limit, which killed mid-flight catalog refreshes). `runNodeCmd` gained an optional `timeoutMs` parameter; its 25s remote default and unlimited local default are unchanged for all other callers.
+- **Zen live cache hardening**: live fetch timeout 3s → 10s; cache writes are now atomic (temp + `os.replace`) like the catalog.
+
+---
+
 ## [v1.15.1] - 2026-12-09
 
 ### 🛠️ Per-Agent Dual Model (mode=all) + UI Fix

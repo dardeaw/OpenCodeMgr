@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import crypto from 'node:crypto';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -112,17 +113,24 @@ export function getNodePaths(node) {
   };
 }
 
-export async function runNodeCmd(node, cmd) {
+export async function runNodeCmd(node, cmd, timeoutMs = null) {
+  // Remote branches keep the historical 25s default; callers that legitimately
+  // run longer (db_helper catalog refresh) pass an explicit timeoutMs.
+  // The local branch stays unlimited unless a timeout is explicitly given,
+  // preserving long-running local operations (e.g. DB vacuum).
+  const remoteTimeout = timeoutMs ?? 25000;
   if (node.type === 'local') {
-    const { stdout } = await execAsync(cmd, { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 32 });
+    const opts = { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 32 };
+    if (timeoutMs) opts.timeout = timeoutMs;
+    const { stdout } = await execAsync(cmd, opts);
     return stdout;
   } else if (node.type === 'jump') {
     const pyCmd = `python "${JUMP_SSH_SCRIPT}" "${cmd.replace(/"/g, '\\"')}"`;
-    const { stdout } = await execAsync(pyCmd, { encoding: 'utf-8', timeout: 25000, maxBuffer: 1024 * 1024 * 32 });
+    const { stdout } = await execAsync(pyCmd, { encoding: 'utf-8', timeout: remoteTimeout, maxBuffer: 1024 * 1024 * 32 });
     return stdout;
   } else {
     const pyCmd = `python "${RUN_SSH_SCRIPT}" ${node.ip} "${cmd.replace(/"/g, '\\"')}"`;
-    const { stdout } = await execAsync(pyCmd, { encoding: 'utf-8', timeout: 25000, maxBuffer: 1024 * 1024 * 32 });
+    const { stdout } = await execAsync(pyCmd, { encoding: 'utf-8', timeout: remoteTimeout, maxBuffer: 1024 * 1024 * 32 });
     return stdout;
   }
 }
@@ -270,6 +278,31 @@ export async function ensureNodeDir(node, dirPath) {
   }
 }
 
+// Remote nodes execute their OWN copy of db_helper.py from <configDir>/db_helper.py,
+// which historically drifted from the Manager's copy (e.g. .55 carried a
+// months-old helper), so db_helper fixes never reached remote nodes. Root fix:
+// upload the Manager's helper to each remote node once per Manager process
+// (first db_helper use for that node), then reuse it. Upload failure (node
+// unreachable, configDir missing, jump nodes without upload support) is
+// non-fatal: warn once and fall back to whatever copy is already there.
+const dbHelperSyncInflight = new Map();
+async function ensureRemoteDbHelper(node, remoteHelper) {
+  if (!node || node.type === 'local') return;
+  const key = node.id || remoteHelper;
+  if (dbHelperSyncInflight.has(key)) return dbHelperSyncInflight.get(key);
+  const task = (async () => {
+    try {
+      await uploadToNode(node, LOCAL_DB_HELPER, remoteHelper);
+      const md5 = crypto.createHash('md5').update(fs.readFileSync(LOCAL_DB_HELPER)).digest('hex');
+      console.log(`[node-transport] synced db_helper.py (md5 ${md5}) to ${node.id}`);
+    } catch (e) {
+      console.warn(`[node-transport] db_helper sync to ${node.id} failed (continuing with existing remote copy):`, e.message);
+    }
+  })();
+  dbHelperSyncInflight.set(key, task);
+  return task;
+}
+
 export async function runDbHelperOnNode(node, args) {
   const { sep, configDir } = getNodePaths(node);
   const remoteHelper = `${configDir}${sep}db_helper.py`;
@@ -287,9 +320,13 @@ export async function runDbHelperOnNode(node, args) {
     const { stdout } = await execAsync(cmd, { encoding: 'utf-8', env, maxBuffer: 1024 * 1024 * 32 });
     return JSON.parse(stdout.trim());
   } else {
+    await ensureRemoteDbHelper(node, remoteHelper);
     const envPrefix = node.dbPath ? `OPENCODE_DB_PATH="${node.dbPath}" ` : '';
     const cmd = `${envPrefix}python3 "${remoteHelper}" ${quotedArgs.join(' ')}`;
-    const out = await runNodeCmd(node, cmd);
+    // 120s (was the generic 25s runNodeCmd cap): a stale-catalog refresh inside
+    // db_helper may legitimately take up to ~60s on a slow link
+    // (2 fetch attempts + Zen live check, all internally time-bounded).
+    const out = await runNodeCmd(node, cmd, 120000);
     return JSON.parse(out.trim());
   }
 }

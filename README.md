@@ -99,7 +99,7 @@ OpenCode implements the open [agentskills.io](https://agentskills.io) standard f
 - **Live OpenCode Zen Sync**:
   Live intersection with `https://opencode.ai/zen/v1/models` filters out deprecated entries, displaying only currently active recommended models.
 - **Official Models.dev Catalog Browser**:
-  Browse and one-click import 40+ providers and hundreds of models directly from `~/.cache/opencode/models.json` with context limits, modality flags, and reasoning effort parameters.
+  Browse and one-click import 40+ providers and hundreds of models directly from `~/.cache/opencode/models.json` with context limits, modality flags, and reasoning effort parameters. The Manager auto-refreshes that cache from `https://models.dev/api.json` when it is missing or older than 24 hours (validated, then atomically replaced; falls back to the stale cache offline), so newly released models appear without waiting for OpenCode's own cache refresh.
 - **Custom Local Inference Servers**:
   First-class support for `@ai-sdk/openai-compatible` endpoints (`llama.cpp`, `vLLM`, `gufo`, `strata`, `lemonade`) and major official cloud providers.
 
