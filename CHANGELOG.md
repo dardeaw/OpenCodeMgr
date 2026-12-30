@@ -4,6 +4,15 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.6] - 2026-12-30
+
+### 🛠️ Update UI & restart reliability
+
+- Replace the hard-coded header version with a badge populated by `GET /api/version`.
+- Standalone restart marks the successor with `OPENCODE_MGR_RESTART=1`; `server.mjs` retries `EADDRINUSE` while the old process exits, preventing the detached respawn from dying on a port-bind race.
+
+---
+
 ## [v1.15.5] - 2026-12-30
 
 ### 🛠️ Self-update no longer blocked by untracked files

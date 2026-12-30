@@ -145,6 +145,9 @@ export async function handleHttpRequest(req, res) {
         case '/api/mcp-tools':
           return sendJson(res, 200, { server: MCP_SERVER_INFO, tools: MCP_TOOLS });
 
+        case '/api/version':
+          return sendJson(res, 200, { version: managerService.getLocalVersion() });
+
         case '/api/check-update':
           return sendJson(res, 200, await managerService.checkForUpdate());
 

@@ -222,11 +222,16 @@ export async function restartServer() {
     }
   }
 
-  // Standalone: spawn a detached successor that binds the same port once we exit.
+  // Standalone: spawn a detached successor. It retries EADDRINUSE while this
+  // process exits, avoiding a port-bind race during restart.
   try {
     const entry = path.join(MANAGER_ROOT_DIR, 'server.mjs');
     if (!fs.existsSync(entry)) return { ok: false, error: 'entry-not-found', mode };
-    const env = { ...process.env, OPENCODE_MGR_PORT: String(process.env.OPENCODE_MGR_PORT || 5210) };
+    const env = {
+      ...process.env,
+      OPENCODE_MGR_PORT: String(process.env.OPENCODE_MGR_PORT || 5210),
+      OPENCODE_MGR_RESTART: '1'
+    };
     const child = spawn(process.execPath, [entry], {
       cwd: MANAGER_ROOT_DIR,
       detached: true,

@@ -19,14 +19,38 @@ const server = http.createServer(async (req, res) => {
 
 export function startServer(port = PORT) {
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
+    // A detached restart successor starts before the old process exits. Retry
+    // only for that successor so a brief EADDRINUSE does not kill the new server.
+    const maxRetries = process.env.OPENCODE_MGR_RESTART === '1' ? 40 : 0;
+    let retries = 0;
+
+    const onListening = () => {
+      server.removeListener('error', onError);
+      server.removeListener('listening', onListening);
       console.log(`[OpenCode Manager] Server active on http://127.0.0.1:${port}`);
       // First-launch-per-version upgrade calibration (non-blocking, never
       // throws): audits nodes and migrates dead settings. Safe to be slow.
       maybeRunStartupCalibration().catch(() => {});
       resolve(server);
-    });
+    };
+
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      if (err.code === 'EADDRINUSE' && retries < maxRetries) {
+        retries += 1;
+        setTimeout(listen, 250);
+        return;
+      }
+      reject(err);
+    };
+
+    const listen = () => {
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, '127.0.0.1');
+    };
+
+    listen();
   });
 }
 

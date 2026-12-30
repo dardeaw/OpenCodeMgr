@@ -234,6 +234,16 @@ function showToast(msg) {
 
 let updateInfoCache = null;
 
+async function loadAppVersion() {
+  try {
+    const info = await apiGet('/api/version');
+    const badge = document.getElementById('app-version');
+    if (badge && info.version) badge.textContent = `v${info.version}`;
+  } catch {
+    // Keep the fallback badge if the version endpoint is unavailable.
+  }
+}
+
 async function checkForUpdateBanner() {
   try {
     const info = await apiGet('/api/check-update');
