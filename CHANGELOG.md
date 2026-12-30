@@ -4,6 +4,16 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.7] - 2026-12-30
+
+### 🛠️ OpenCode V2 session compatibility
+
+- Read current OpenCode V2 sessions through the authenticated HTTP API with pagination, including session details and messages.
+- Merge legacy SQLite-only sessions and retain the SQLite fallback for older nodes; neither database is modified directly.
+- Ignore the local `OpenCodeManager.bat` launcher and generated `package-lock.json`.
+
+---
+
 ## [v1.15.6] - 2026-12-30
 
 ### 🛠️ Update UI & restart reliability

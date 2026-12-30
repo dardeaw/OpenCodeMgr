@@ -18,3 +18,7 @@ node_modules/
 # Temporary files
 *.tmp
 *.bak
+
+# Local launcher and generated npm lockfile (not release inputs)
+OpenCodeManager.bat
+package-lock.json
