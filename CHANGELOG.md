@@ -4,6 +4,15 @@ All notable changes to **OpenCodeMgr** will be documented in this file.
 
 ---
 
+## [v1.15.5] - 2026-12-30
+
+### 🛠️ Self-update no longer blocked by untracked files
+
+- `checkForUpdate()` now uses `git status --porcelain --untracked-files=no`, so untracked local files no longer set `dirty` or disable auto-update.
+- Tracked modified or staged changes still block updates. `git merge --ff-only` retains Git's protection against overwriting untracked files.
+
+---
+
 ## [v1.15.4] - 2026-12-17
 
 ### 🛠️ Catalog Freshness Root Fix (Models.dev Auto-Refresh + Remote db_helper Sync)

@@ -98,10 +98,11 @@ export async function checkForUpdate() {
     if (compareSemver(t, latest) > 0) latest = t;
   }
 
-  // Auto-update only safe if working tree is clean and we are on a branch tracking origin.
+  // Only tracked changes can conflict with a fast-forward merge. Untracked files
+  // are left untouched; Git still aborts if the target tag contains one of them.
   let dirty = false;
   try {
-    const status = await runGit('status --porcelain');
+    const status = await runGit('status --porcelain --untracked-files=no');
     dirty = status.length > 0;
   } catch {}
 
